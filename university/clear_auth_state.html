@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clear Authentication State</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .button {
+            background-color: #dc3545;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        .button:hover {
+            background-color: #c82333;
+        }
+        .button.primary {
+            background-color: #007bff;
+        }
+        .button.primary:hover {
+            background-color: #0056b3;
+        }
+        .status {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 4px;
+            display: none;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Clear Authentication State</h1>
+        <p>This tool will help you clear the authentication state and resolve the "Error Loading Accounts" issue.</p>
+        
+        <div class="status" id="status"></div>
+        
+        <h3>Step 1: Clear Authentication Data</h3>
+        <button class="button" onclick="clearAuthData()">Clear localStorage & Cookies</button>
+        
+        <h3>Step 2: Go to Login</h3>
+        <button class="button primary" onclick="goToLogin()">Go to Login Page</button>
+        
+        <h3>Step 3: Go to Dashboard</h3>
+        <button class="button primary" onclick="goToDashboard()">Go to Dashboard</button>
+        
+        <hr style="margin: 30px 0;">
+        
+        <h3>Current Authentication Status:</h3>
+        <div id="authStatus">
+            <p><strong>User:</strong> <span id="userStatus">Not loaded</span></p>
+            <p><strong>Active Account:</strong> <span id="accountStatus">Not loaded</span></p>
+            <p><strong>Token:</strong> <span id="tokenStatus">Not loaded</span></p>
+        </div>
+        
+        <button class="button" onclick="checkAuthStatus()">Refresh Status</button>
+    </div>
+
+    <script>
+        function showStatus(message, type = 'success') {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = `status ${type}`;
+            status.style.display = 'block';
+        }
+
+        function clearAuthData() {
+            try {
+                // Clear localStorage
+                const keysToRemove = [
+                    'user', 'active_account', 'user_roles', 'user_permissions',
+                    'token', 'selected_account_id', 'selected_university_id', 'selected_university'
+                ];
+                
+                keysToRemove.forEach(key => {
+                    localStorage.removeItem(key);
+                });
+                
+                // Clear cookies (for current domain)
+                document.cookie.split(";").forEach(function(c) { 
+                    document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/"); 
+                });
+                
+                showStatus('✅ Authentication data cleared successfully!', 'success');
+                checkAuthStatus();
+            } catch (error) {
+                showStatus('❌ Error clearing data: ' + error.message, 'error');
+            }
+        }
+
+        function goToLogin() {
+            window.location.href = 'http://localhost:3001/login';
+        }
+
+        function goToDashboard() {
+            window.location.href = 'http://localhost:3001/dashboard';
+        }
+
+        function checkAuthStatus() {
+            const user = localStorage.getItem('user');
+            const activeAccount = localStorage.getItem('active_account');
+            const token = localStorage.getItem('token');
+            
+            document.getElementById('userStatus').textContent = user ? 'Logged in' : 'Not logged in';
+            document.getElementById('accountStatus').textContent = activeAccount ? 'Active' : 'No active account';
+            document.getElementById('tokenStatus').textContent = token ? 'Present' : 'Not present';
+        }
+
+        // Check status on page load
+        checkAuthStatus();
+    </script>
+</body>
+</html>

@@ -1,0 +1,560 @@
+<template>
+  <StudentLayout>
+    <div class="space-y-6">
+      <!-- Header -->
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-2xl font-bold text-gray-900">Class Schedule</h1>
+          <p class="text-gray-600">View your class schedule and important dates</p>
+        </div>
+        <div class="flex items-center space-x-3">
+          <Select
+            v-model="selectedSemester"
+            :options="semesterOptions"
+            placeholder="Select Semester"
+            size="sm"
+          />
+          <Button variant="outline" size="sm" @click="exportSchedule">
+            <ArrowDownTrayIcon class="h-4 w-4 mr-2" />
+            Export
+          </Button>
+        </div>
+      </div>
+
+      <!-- Schedule Stats -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <Card class="hover:shadow-lg transition-shadow duration-200">
+          <div class="p-6">
+            <div class="flex items-center">
+              <div class="p-3 bg-primary-100 rounded-lg">
+                <AcademicCapIcon class="h-6 w-6 text-primary-600" />
+              </div>
+              <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Total Classes</p>
+                <p class="text-2xl font-bold text-gray-900">{{ totalClasses }}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card class="hover:shadow-lg transition-shadow duration-200">
+          <div class="p-6">
+            <div class="flex items-center">
+              <div class="p-3 bg-success-100 rounded-lg">
+                <ClockIcon class="h-6 w-6 text-success-600" />
+              </div>
+              <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Weekly Hours</p>
+                <p class="text-2xl font-bold text-gray-900">{{ weeklyHours }}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card class="hover:shadow-lg transition-shadow duration-200">
+          <div class="p-6">
+            <div class="flex items-center">
+              <div class="p-3 bg-warning-100 rounded-lg">
+                <CalendarIcon class="h-6 w-6 text-warning-600" />
+              </div>
+              <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">This Week</p>
+                <p class="text-2xl font-bold text-gray-900">{{ thisWeekClasses }}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card class="hover:shadow-lg transition-shadow duration-200">
+          <div class="p-6">
+            <div class="flex items-center">
+              <div class="p-3 bg-info-100 rounded-lg">
+                <MapPinIcon class="h-6 w-6 text-info-600" />
+              </div>
+              <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Locations</p>
+                <p class="text-2xl font-bold text-gray-900">{{ uniqueLocations }}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <!-- Schedule View Toggle -->
+      <Card>
+        <div class="p-6">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+              <button
+                v-for="view in viewOptions"
+                :key="view.value"
+                @click="selectedView = view.value"
+                :class="[
+                  'px-4 py-2 text-sm font-medium rounded-lg transition-colors duration-200',
+                  selectedView === view.value
+                    ? 'bg-primary-500 text-white'
+                    : 'text-gray-600 hover:bg-gray-100'
+                ]"
+              >
+                {{ view.label }}
+              </button>
+            </div>
+            <div class="flex items-center space-x-2">
+              <Button variant="outline" size="sm" @click="previousWeek">
+                <ChevronLeftIcon class="h-4 w-4" />
+              </Button>
+              <span class="text-sm font-medium text-gray-700">{{ currentWeekRange }}</span>
+              <Button variant="outline" size="sm" @click="nextWeek">
+                <ChevronRightIcon class="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <!-- Schedule Content -->
+      <div v-if="selectedView === 'weekly'" class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <!-- Weekly Calendar -->
+        <div class="lg:col-span-3">
+          <Card>
+            <div class="p-6">
+              <h2 class="text-lg font-semibold text-gray-900 mb-4">Weekly Schedule</h2>
+              <div class="grid grid-cols-8 gap-1">
+                <!-- Time column -->
+                <div class="text-sm font-medium text-gray-500 p-2"></div>
+                <div
+                  v-for="day in daysOfWeek"
+                  :key="day"
+                  class="text-sm font-medium text-gray-500 p-2 text-center"
+                >
+                  {{ day }}
+                </div>
+
+                <!-- Time slots -->
+                <div
+                  v-for="timeSlot in timeSlots"
+                  :key="timeSlot"
+                  class="grid grid-cols-8 gap-1"
+                >
+                  <div class="text-xs text-gray-500 p-2 text-right">
+                    {{ timeSlot }}
+                  </div>
+                  <div
+                    v-for="day in daysOfWeek"
+                    :key="`${day}-${timeSlot}`"
+                    class="h-16 border border-gray-200 relative"
+                  >
+                    <div
+                      v-for="classItem in getClassesForTimeSlot(day, timeSlot)"
+                      :key="classItem.id"
+                      :class="[
+                        'absolute inset-1 rounded text-xs p-1 text-white font-medium',
+                        getClassColor(classItem.type)
+                      ]"
+                    >
+                      <div class="truncate">{{ classItem.course }}</div>
+                      <div class="truncate">{{ classItem.location }}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <!-- Today's Classes -->
+        <div>
+          <Card>
+            <div class="p-6">
+              <h2 class="text-lg font-semibold text-gray-900 mb-4">Today's Classes</h2>
+              <div v-if="todaysClasses.length === 0" class="text-center py-8">
+                <CalendarIcon class="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                <p class="text-gray-500">No classes today</p>
+              </div>
+              <div v-else class="space-y-3">
+                <div
+                  v-for="classItem in todaysClasses"
+                  :key="classItem.id"
+                  class="p-3 border border-gray-200 rounded-lg"
+                >
+                  <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-medium text-gray-900">{{ classItem.course }}</h3>
+                    <Badge :variant="getClassBadgeVariant(classItem.type)">
+                      {{ classItem.type }}
+                    </Badge>
+                  </div>
+                  <p class="text-xs text-gray-500">{{ classItem.time }}</p>
+                  <p class="text-xs text-gray-500">{{ classItem.location }}</p>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      <!-- List View -->
+      <div v-else-if="selectedView === 'list'">
+        <Card>
+          <div class="p-6">
+            <h2 class="text-lg font-semibold text-gray-900 mb-4">All Classes</h2>
+            <DataTable
+              :data="allClasses"
+              :columns="classColumns"
+              :searchable="true"
+              :paginated="true"
+              :page-size="10"
+            >
+              <template #cell-type="{ value }">
+                <Badge :variant="getClassBadgeVariant(value)">
+                  {{ value }}
+                </Badge>
+              </template>
+              <template #cell-time="{ value }">
+                {{ formatTime(value) }}
+              </template>
+            </DataTable>
+          </div>
+        </Card>
+      </div>
+
+      <!-- Calendar View -->
+      <div v-else-if="selectedView === 'calendar'">
+        <Card>
+          <div class="p-6">
+            <h2 class="text-lg font-semibold text-gray-900 mb-4">Calendar View</h2>
+            <Calendar
+              :events="calendarEvents"
+              @date-selected="handleDateSelected"
+              @month-changed="handleMonthChanged"
+            />
+          </div>
+        </Card>
+      </div>
+
+      <!-- Important Dates -->
+      <Card>
+        <div class="p-6">
+          <h2 class="text-lg font-semibold text-gray-900 mb-4">Important Dates</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div
+              v-for="date in importantDates"
+              :key="date.id"
+              class="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-200"
+            >
+              <div class="flex items-center space-x-3">
+                <div :class="[
+                  'h-10 w-10 rounded-lg flex items-center justify-center',
+                  getDateIconClass(date.type)
+                ]">
+                  <component :is="getDateIcon(date.type)" class="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <h3 class="text-sm font-medium text-gray-900">{{ date.title }}</h3>
+                  <p class="text-xs text-gray-500">{{ formatDate(date.date) }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Card>
+    </div>
+  </StudentLayout>
+</template>
+
+<script>
+import { ref, computed, onMounted } from 'vue'
+import { useToast } from 'vue-toastification'
+import {
+  AcademicCapIcon,
+  ClockIcon,
+  CalendarIcon,
+  MapPinIcon,
+  ArrowDownTrayIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExclamationTriangleIcon,
+  CheckCircleIcon,
+  InformationCircleIcon
+} from '@heroicons/vue/24/outline'
+
+import StudentLayout from '@/layouts/StudentLayout.vue'
+import Card from '@/components/ui/Card.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
+import Badge from '@/components/ui/Badge.vue'
+import DataTable from '@/components/ui/DataTable.vue'
+import Calendar from '@/components/ui/Calendar.vue'
+import api from '@/services/api'
+
+export default {
+  name: 'Schedule',
+  components: {
+    AcademicCapIcon,
+    ClockIcon,
+    CalendarIcon,
+    MapPinIcon,
+    ArrowDownTrayIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    ExclamationTriangleIcon,
+    CheckCircleIcon,
+    InformationCircleIcon,
+    StudentLayout,
+    Card,
+    Button,
+    Select,
+    Badge,
+    DataTable,
+    Calendar
+  },
+  setup() {
+    const toast = useToast()
+
+    // State
+    const selectedSemester = ref('fall-2024')
+    const selectedView = ref('weekly')
+    const currentWeek = ref(new Date())
+
+    // Options
+    const semesterOptions = [
+      { value: 'fall-2024', label: 'Fall 2024' },
+      { value: 'spring-2025', label: 'Spring 2025' },
+      { value: 'summer-2025', label: 'Summer 2025' }
+    ]
+
+    const viewOptions = [
+      { value: 'weekly', label: 'Weekly' },
+      { value: 'list', label: 'List' },
+      { value: 'calendar', label: 'Calendar' }
+    ]
+
+    const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    const timeSlots = [
+      '8:00', '9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'
+    ]
+
+    // Data
+    const classes = ref([])
+    const loading = ref(false)
+    const error = ref(null)
+    const importantDates = ref([])
+
+    // Methods
+    const fetchSchedule = async () => {
+      try {
+        loading.value = true
+        error.value = null
+        
+        // Fetch classes
+        const classesResponse = await api.get('/schedule/classes/')
+        classes.value = classesResponse.data || []
+        
+        // Fetch important dates
+        const datesResponse = await api.get('/schedule/important-dates/')
+        importantDates.value = datesResponse.data || []
+        
+      } catch (err) {
+        console.error('Error fetching schedule:', err)
+        error.value = 'Failed to load schedule data'
+        classes.value = []
+        importantDates.value = []
+      } finally {
+        loading.value = false
+      }
+    }
+
+    // Computed
+    const totalClasses = computed(() => classes.value.length)
+    const weeklyHours = computed(() => {
+      return classes.value.reduce((total, classItem) => {
+        return total + (classItem.duration / 60)
+      }, 0)
+    })
+    const thisWeekClasses = computed(() => {
+      const today = new Date()
+      const dayOfWeek = today.getDay()
+      const startOfWeek = new Date(today)
+      startOfWeek.setDate(today.getDate() - dayOfWeek + 1)
+      
+      return classes.value.filter(classItem => {
+        const classDate = new Date(startOfWeek)
+        const dayIndex = daysOfWeek.indexOf(classItem.day)
+        classDate.setDate(startOfWeek.getDate() + dayIndex)
+        
+        return classDate >= startOfWeek && classDate <= today
+      }).length
+    })
+    const uniqueLocations = computed(() => {
+      const locations = new Set(classes.value.map(c => c.location))
+      return locations.size
+    })
+
+    const currentWeekRange = computed(() => {
+      const start = new Date(currentWeek.value)
+      start.setDate(start.getDate() - start.getDay() + 1)
+      const end = new Date(start)
+      end.setDate(start.getDate() + 6)
+      
+      return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+    })
+
+    const todaysClasses = computed(() => {
+      const today = new Date()
+      const dayName = daysOfWeek[today.getDay() === 0 ? 6 : today.getDay() - 1]
+      
+      return classes.value
+        .filter(classItem => classItem.day === dayName)
+        .sort((a, b) => a.time.localeCompare(b.time))
+    })
+
+    const allClasses = computed(() => {
+      return classes.value.map(classItem => ({
+        ...classItem,
+        time: `${classItem.day} ${classItem.time}`,
+        duration: `${classItem.duration} min`
+      }))
+    })
+
+    const calendarEvents = computed(() => {
+      return classes.value.map(classItem => ({
+        id: classItem.id,
+        title: classItem.course,
+        date: new Date(), // This would be calculated based on the actual date
+        time: classItem.time,
+        type: classItem.type
+      }))
+    })
+
+    const classColumns = [
+      { key: 'course', label: 'Course', sortable: true },
+      { key: 'code', label: 'Code', sortable: true },
+      { key: 'type', label: 'Type', sortable: true },
+      { key: 'time', label: 'Time', sortable: true },
+      { key: 'location', label: 'Location', sortable: true },
+      { key: 'instructor', label: 'Instructor', sortable: true },
+      { key: 'credits', label: 'Credits', sortable: true }
+    ]
+
+    // Methods
+    const getClassesForTimeSlot = (day, timeSlot) => {
+      return classes.value.filter(classItem => {
+        return classItem.day === day && classItem.time === timeSlot
+      })
+    }
+
+    const getClassColor = (type) => {
+      const colors = {
+        lecture: 'bg-primary-500',
+        lab: 'bg-success-500',
+        tutorial: 'bg-warning-500',
+        seminar: 'bg-info-500'
+      }
+      return colors[type] || 'bg-gray-500'
+    }
+
+    const getClassBadgeVariant = (type) => {
+      const variants = {
+        lecture: 'primary',
+        lab: 'success',
+        tutorial: 'warning',
+        seminar: 'info'
+      }
+      return variants[type] || 'secondary'
+    }
+
+    const getDateIcon = (type) => {
+      const icons = {
+        exam: ExclamationTriangleIcon,
+        registration: InformationCircleIcon,
+        holiday: CheckCircleIcon
+      }
+      return icons[type] || InformationCircleIcon
+    }
+
+    const getDateIconClass = (type) => {
+      const classes = {
+        exam: 'bg-error-500',
+        registration: 'bg-info-500',
+        holiday: 'bg-success-500'
+      }
+      return classes[type] || 'bg-gray-500'
+    }
+
+    const formatTime = (time) => {
+      return time
+    }
+
+    const formatDate = (date) => {
+      return new Date(date).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      })
+    }
+
+    const previousWeek = () => {
+      const newWeek = new Date(currentWeek.value)
+      newWeek.setDate(newWeek.getDate() - 7)
+      currentWeek.value = newWeek
+    }
+
+    const nextWeek = () => {
+      const newWeek = new Date(currentWeek.value)
+      newWeek.setDate(newWeek.getDate() + 7)
+      currentWeek.value = newWeek
+    }
+
+    const exportSchedule = () => {
+      toast.success('Schedule exported successfully')
+    }
+
+    const handleDateSelected = (date) => {
+      toast.info(`Selected date: ${date.toLocaleDateString()}`)
+    }
+
+    const handleMonthChanged = (date) => {
+      toast.info(`Month changed to: ${date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`)
+    }
+
+    onMounted(() => {
+      fetchSchedule()
+    })
+
+    return {
+      selectedSemester,
+      selectedView,
+      currentWeek,
+      semesterOptions,
+      viewOptions,
+      daysOfWeek,
+      timeSlots,
+      classes,
+      importantDates,
+      loading,
+      error,
+      totalClasses,
+      weeklyHours,
+      thisWeekClasses,
+      uniqueLocations,
+      currentWeekRange,
+      todaysClasses,
+      allClasses,
+      calendarEvents,
+      classColumns,
+      getClassesForTimeSlot,
+      getClassColor,
+      getClassBadgeVariant,
+      getDateIcon,
+      getDateIconClass,
+      formatTime,
+      formatDate,
+      previousWeek,
+      nextWeek,
+      exportSchedule,
+      handleDateSelected,
+      handleMonthChanged,
+      fetchSchedule
+    }
+  }
+}
+</script>

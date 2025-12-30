@@ -1,0 +1,60 @@
+# Django and Core Dependencies
+Django==4.2.7
+djangorestframework==3.14.0
+django-cors-headers==4.3.1
+django-filter==23.3
+django-extensions==3.2.3
+django-environ==0.11.2
+
+# Database
+psycopg2-binary==2.9.7
+
+# Redis and Caching
+redis==5.0.1
+django-redis==5.4.0
+
+# Celery and Task Queue
+celery==5.3.4
+django-celery-beat==2.5.0
+django-celery-results==2.5.1
+flower==2.0.1
+
+# File Processing
+Pillow==10.1.0
+PyPDF2==3.0.1
+openpyxl==3.1.2
+
+# Email and Communication
+django-anymail==10.1
+
+# Authentication and Security
+djangorestframework-simplejwt==5.3.0
+
+# API Documentation
+drf-spectacular==0.26.5
+
+# Monitoring and Logging
+django-health-check==3.17.0
+
+# Production Server
+gunicorn==21.2.0
+whitenoise==6.6.0
+
+# Utilities
+python-dateutil==2.8.2
+pytz==2023.3
+requests==2.31.0
+cryptography==41.0.7
+PyJWT==2.8.0
+
+# Environment and Configuration
+python-decouple==3.8
+dj-database-url==2.1.0
+
+# Validation
+phonenumbers==8.13.26
+email-validator==2.1.0
+
+# Hash and Encryption
+bcrypt==4.1.2
+passlib==1.7.4

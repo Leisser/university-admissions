@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# Pre-commit hook to check for sensitive files
+# This prevents committing credentials accidentally
+
+# Run the credentials check script
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+cd "$PROJECT_ROOT/university"
+
+if [ -f "check_credentials.sh" ]; then
+    ./check_credentials.sh
+    if [ $? -ne 0 ]; then
+        echo ""
+        echo "❌ Pre-commit check failed!"
+        echo "Fix the issues above before committing."
+        exit 1
+    fi
+fi
+
+exit 0
+
+

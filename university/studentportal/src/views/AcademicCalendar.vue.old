@@ -1,0 +1,615 @@
+<template>
+
+    <div class="space-y-6">
+      <!-- Header -->
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-2xl font-bold text-gray-900">Academic Calendar</h1>
+          <p class="text-gray-600">Important dates, deadlines, and academic events</p>
+        </div>
+        <div class="flex items-center space-x-3">
+          <Select
+            v-model="selectedSemester"
+            :options="semesterOptions"
+            class="w-48"
+          />
+          <Button
+            variant="outline"
+            :icon="CalendarIcon"
+            @click="exportCalendar"
+          >
+            Export Calendar
+          </Button>
+        </div>
+      </div>
+
+      <!-- Current Academic Year Overview -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <Card>
+          <div class="text-center">
+            <div class="text-2xl font-bold text-primary-600 mb-2">{{ currentSemester.name }}</div>
+            <div class="text-sm text-gray-600">Current Semester</div>
+          </div>
+        </Card>
+        <Card>
+          <div class="text-center">
+            <div class="text-2xl font-bold text-success-600 mb-2">{{ daysRemaining }}</div>
+            <div class="text-sm text-gray-600">Days Remaining</div>
+          </div>
+        </Card>
+        <Card>
+          <div class="text-center">
+            <div class="text-2xl font-bold text-warning-600 mb-2">{{ upcomingEvents.length }}</div>
+            <div class="text-sm text-gray-600">Upcoming Events</div>
+          </div>
+        </Card>
+        <Card>
+          <div class="text-center">
+            <div class="text-2xl font-bold text-error-600 mb-2">{{ urgentDeadlines.length }}</div>
+            <div class="text-sm text-gray-600">Urgent Deadlines</div>
+          </div>
+        </Card>
+      </div>
+
+      <!-- Main Content -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <!-- Calendar View -->
+        <div class="lg:col-span-2">
+          <Card>
+            <div class="card-header">
+              <div class="flex items-center justify-between">
+                <h3 class="text-lg font-semibold text-gray-900">Academic Calendar</h3>
+                <div class="flex items-center space-x-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    @click="previousMonth"
+                  >
+                    <ChevronLeftIcon class="h-4 w-4" />
+                  </Button>
+                  <span class="text-sm font-medium text-gray-900 min-w-32 text-center">
+                    {{ currentMonthName }} {{ currentYear }}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    @click="nextMonth"
+                  >
+                    <ChevronRightIcon class="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+            <div class="card-body">
+              <!-- Calendar Grid -->
+              <div class="grid grid-cols-7 gap-1 mb-4">
+                <div
+                  v-for="day in weekDays"
+                  :key="day"
+                  class="text-center text-sm font-medium text-gray-500 py-2"
+                >
+                  {{ day }}
+                </div>
+              </div>
+              <div class="grid grid-cols-7 gap-1">
+                <div
+                  v-for="day in calendarDays"
+                  :key="day.date"
+                  :class="[
+                    'min-h-20 p-2 border border-gray-200 relative',
+                    day.isCurrentMonth ? 'bg-white' : 'bg-gray-50',
+                    day.isToday ? 'bg-primary-50 border-primary-200' : '',
+                    day.hasEvents ? 'cursor-pointer hover:bg-gray-50' : ''
+                  ]"
+                  @click="day.hasEvents ? selectDate(day.date) : null"
+                >
+                  <div class="text-sm font-medium text-gray-900 mb-1">
+                    {{ day.day }}
+                  </div>
+                  <div class="space-y-1">
+                    <div
+                      v-for="event in day.events.slice(0, 2)"
+                      :key="event.id"
+                      :class="[
+                        'text-xs px-2 py-1 rounded truncate',
+                        getEventColor(event.type)
+                      ]"
+                    >
+                      {{ event.title }}
+                    </div>
+                    <div
+                      v-if="day.events.length > 2"
+                      class="text-xs text-gray-500"
+                    >
+                      +{{ day.events.length - 2 }} more
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="space-y-6">
+          <!-- Upcoming Events -->
+          <Card>
+            <div class="card-header">
+              <h3 class="text-lg font-semibold text-gray-900">Upcoming Events</h3>
+            </div>
+            <div class="card-body">
+              <div v-if="upcomingEvents.length === 0" class="text-center py-4">
+                <CalendarIcon class="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                <p class="text-sm text-gray-500">No upcoming events</p>
+              </div>
+              <div v-else class="space-y-3">
+                <div
+                  v-for="event in upcomingEvents.slice(0, 5)"
+                  :key="event.id"
+                  class="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  <div :class="[
+                    'h-2 w-2 rounded-full mt-2 flex-shrink-0',
+                    getEventDotColor(event.type)
+                  ]"></div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="text-sm font-medium text-gray-900 truncate">{{ event.title }}</h4>
+                    <p class="text-xs text-gray-600">{{ formatEventDate(event.date) }}</p>
+                    <p class="text-xs text-gray-500 mt-1">{{ event.description }}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <!-- Important Deadlines -->
+          <Card>
+            <div class="card-header">
+              <h3 class="text-lg font-semibold text-gray-900">Important Deadlines</h3>
+            </div>
+            <div class="card-body">
+              <div v-if="importantDeadlines.length === 0" class="text-center py-4">
+                <ExclamationTriangleIcon class="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                <p class="text-sm text-gray-500">No upcoming deadlines</p>
+              </div>
+              <div v-else class="space-y-3">
+                <div
+                  v-for="deadline in importantDeadlines.slice(0, 5)"
+                  :key="deadline.id"
+                  class="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  <div :class="[
+                    'h-2 w-2 rounded-full mt-2 flex-shrink-0',
+                    getDeadlineColor(deadline.urgency)
+                  ]"></div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="text-sm font-medium text-gray-900 truncate">{{ deadline.title }}</h4>
+                    <p class="text-xs text-gray-600">{{ formatEventDate(deadline.date) }}</p>
+                    <p class="text-xs text-gray-500 mt-1">{{ deadline.description }}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <!-- Academic Year Timeline -->
+          <Card>
+            <div class="card-header">
+              <h3 class="text-lg font-semibold text-gray-900">Academic Year Timeline</h3>
+            </div>
+            <div class="card-body">
+              <div class="space-y-4">
+                <div
+                  v-for="semester in academicYear"
+                  :key="semester.id"
+                  class="relative"
+                >
+                  <div class="flex items-center space-x-3">
+                    <div :class="[
+                      'h-3 w-3 rounded-full',
+                      semester.isCurrent ? 'bg-primary-500' : 'bg-gray-300'
+                    ]"></div>
+                    <div class="flex-1">
+                      <h4 class="text-sm font-medium text-gray-900">{{ semester.name }}</h4>
+                      <p class="text-xs text-gray-600">{{ semester.startDate }} - {{ semester.endDate }}</p>
+                    </div>
+                    <Badge :variant="semester.isCurrent ? 'primary' : 'default'" size="sm">
+                      {{ semester.status }}
+                    </Badge>
+                  </div>
+                  <div v-if="semester.id < academicYear.length" class="absolute left-1.5 top-6 w-0.5 h-4 bg-gray-200"></div>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      <!-- Event Details Modal -->
+      <Modal
+        v-if="selectedEvent"
+        :is-open="showEventModal"
+        @close="closeEventModal"
+      >
+        <div class="p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div>
+              <h2 class="text-xl font-bold text-gray-900">{{ selectedEvent.title }}</h2>
+              <p class="text-gray-600">{{ formatEventDate(selectedEvent.date) }}</p>
+            </div>
+            <Badge :variant="getEventVariant(selectedEvent.type)">
+              {{ selectedEvent.type }}
+            </Badge>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <h3 class="text-sm font-medium text-gray-900 mb-2">Description</h3>
+              <p class="text-gray-700">{{ selectedEvent.description }}</p>
+            </div>
+
+            <div v-if="selectedEvent.location">
+              <h3 class="text-sm font-medium text-gray-900 mb-2">Location</h3>
+              <p class="text-gray-700">{{ selectedEvent.location }}</p>
+            </div>
+
+            <div v-if="selectedEvent.time">
+              <h3 class="text-sm font-medium text-gray-900 mb-2">Time</h3>
+              <p class="text-gray-700">{{ selectedEvent.time }}</p>
+            </div>
+
+            <div v-if="selectedEvent.contact">
+              <h3 class="text-sm font-medium text-gray-900 mb-2">Contact</h3>
+              <p class="text-gray-700">{{ selectedEvent.contact }}</p>
+            </div>
+          </div>
+
+          <div class="mt-6 flex items-center justify-end space-x-3">
+            <Button variant="outline" @click="closeEventModal">
+              Close
+            </Button>
+            <Button
+              v-if="selectedEvent.reminder"
+              variant="primary"
+              @click="setReminder"
+            >
+              Set Reminder
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+
+</template>
+
+<script>
+import { ref, computed, onMounted } from 'vue'
+import { useToast } from 'vue-toastification'
+import {
+  CalendarIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExclamationTriangleIcon
+} from '@heroicons/vue/24/outline'
+
+import Card from '@/components/ui/Card.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Modal from '@/components/ui/Modal.vue'
+
+export default {
+  name: 'AcademicCalendar',
+  components: {
+    CalendarIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    ExclamationTriangleIcon,
+    Card,
+    Button,
+    Select,
+    Badge,
+    Modal
+  },
+  setup() {
+    const toast = useToast()
+
+    // State
+    const selectedSemester = ref('Fall 2024')
+    const currentDate = ref(new Date())
+    const selectedEvent = ref(null)
+    const showEventModal = ref(false)
+
+    const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+    const semesterOptions = ref([
+      { value: 'Fall 2024', label: 'Fall 2024' },
+      { value: 'Spring 2025', label: 'Spring 2025' },
+      { value: 'Summer 2025', label: 'Summer 2025' }
+    ])
+
+    const currentSemester = ref({
+      name: 'Fall 2024',
+      startDate: '2024-08-26',
+      endDate: '2024-12-13',
+      isCurrent: true
+    })
+
+    const academicYear = ref([
+      {
+        id: 1,
+        name: 'Fall 2024',
+        startDate: 'Aug 26',
+        endDate: 'Dec 13',
+        status: 'Current',
+        isCurrent: true
+      },
+      {
+        id: 2,
+        name: 'Spring 2025',
+        startDate: 'Jan 13',
+        endDate: 'May 9',
+        status: 'Upcoming',
+        isCurrent: false
+      },
+      {
+        id: 3,
+        name: 'Summer 2025',
+        startDate: 'May 19',
+        endDate: 'Aug 8',
+        status: 'Upcoming',
+        isCurrent: false
+      }
+    ])
+
+    const events = ref([
+      {
+        id: 1,
+        title: 'Midterm Exams',
+        description: 'Midterm examination period for all courses',
+        date: '2024-10-15',
+        type: 'exam',
+        location: 'Various Classrooms',
+        time: '9:00 AM - 5:00 PM',
+        contact: 'Academic Affairs Office'
+      },
+      {
+        id: 2,
+        title: 'Course Registration Opens',
+        description: 'Registration for Spring 2025 courses begins',
+        date: '2024-11-01',
+        type: 'registration',
+        location: 'Online Portal',
+        time: '8:00 AM',
+        contact: 'Registrar Office'
+      },
+      {
+        id: 3,
+        title: 'Thanksgiving Break',
+        description: 'University closed for Thanksgiving holiday',
+        date: '2024-11-28',
+        type: 'holiday',
+        location: 'Campus Wide',
+        time: 'All Day',
+        contact: 'Student Affairs'
+      },
+      {
+        id: 4,
+        title: 'Final Exams',
+        description: 'Final examination period',
+        date: '2024-12-09',
+        type: 'exam',
+        location: 'Various Classrooms',
+        time: '9:00 AM - 5:00 PM',
+        contact: 'Academic Affairs Office'
+      },
+      {
+        id: 5,
+        title: 'Graduation Ceremony',
+        description: 'Fall 2024 graduation ceremony',
+        date: '2024-12-14',
+        type: 'ceremony',
+        location: 'Main Auditorium',
+        time: '2:00 PM',
+        contact: 'Graduation Office'
+      },
+      {
+        id: 6,
+        title: 'Application Deadline',
+        description: 'Deadline for Spring 2025 applications',
+        date: '2024-12-15',
+        type: 'deadline',
+        location: 'Online Portal',
+        time: '11:59 PM',
+        contact: 'Admissions Office'
+      }
+    ])
+
+    // Computed
+    const currentYear = computed(() => currentDate.value.getFullYear())
+    const currentMonth = computed(() => currentDate.value.getMonth())
+    const currentMonthName = computed(() => {
+      return currentDate.value.toLocaleDateString('en-US', { month: 'long' })
+    })
+
+    const daysRemaining = computed(() => {
+      const endDate = new Date(currentSemester.value.endDate)
+      const today = new Date()
+      const diffTime = endDate - today
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+      return Math.max(0, diffDays)
+    })
+
+    const upcomingEvents = computed(() => {
+      const today = new Date()
+      return events.value
+        .filter(event => new Date(event.date) >= today)
+        .sort((a, b) => new Date(a.date) - new Date(b.date))
+    })
+
+    const importantDeadlines = computed(() => {
+      return events.value
+        .filter(event => event.type === 'deadline' || event.type === 'exam')
+        .sort((a, b) => new Date(a.date) - new Date(b.date))
+    })
+
+    const urgentDeadlines = computed(() => {
+      const today = new Date()
+      const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
+      return events.value.filter(event => {
+        const eventDate = new Date(event.date)
+        return eventDate >= today && eventDate <= nextWeek && 
+               (event.type === 'deadline' || event.type === 'exam')
+      })
+    })
+
+    const calendarDays = computed(() => {
+      const year = currentYear.value
+      const month = currentMonth.value
+      const firstDay = new Date(year, month, 1)
+      const lastDay = new Date(year, month + 1, 0)
+      const startDate = new Date(firstDay)
+      startDate.setDate(startDate.getDate() - firstDay.getDay())
+
+      const days = []
+      const current = new Date(startDate)
+
+      for (let i = 0; i < 42; i++) {
+        const dayEvents = events.value.filter(event => {
+          const eventDate = new Date(event.date)
+          return eventDate.toDateString() === current.toDateString()
+        })
+
+        days.push({
+          date: current.toISOString().split('T')[0],
+          day: current.getDate(),
+          isCurrentMonth: current.getMonth() === month,
+          isToday: current.toDateString() === new Date().toDateString(),
+          hasEvents: dayEvents.length > 0,
+          events: dayEvents
+        })
+
+        current.setDate(current.getDate() + 1)
+      }
+
+      return days
+    })
+
+    // Methods
+    const previousMonth = () => {
+      currentDate.value = new Date(currentYear.value, currentMonth.value - 1, 1)
+    }
+
+    const nextMonth = () => {
+      currentDate.value = new Date(currentYear.value, currentMonth.value + 1, 1)
+    }
+
+    const selectDate = (date) => {
+      const dayEvents = events.value.filter(event => event.date === date)
+      if (dayEvents.length > 0) {
+        selectedEvent.value = dayEvents[0]
+        showEventModal.value = true
+      }
+    }
+
+    const closeEventModal = () => {
+      showEventModal.value = false
+      selectedEvent.value = null
+    }
+
+    const getEventColor = (type) => {
+      const colors = {
+        'exam': 'bg-red-100 text-red-800',
+        'deadline': 'bg-orange-100 text-orange-800',
+        'holiday': 'bg-blue-100 text-blue-800',
+        'registration': 'bg-green-100 text-green-800',
+        'ceremony': 'bg-purple-100 text-purple-800'
+      }
+      return colors[type] || 'bg-gray-100 text-gray-800'
+    }
+
+    const getEventDotColor = (type) => {
+      const colors = {
+        'exam': 'bg-red-500',
+        'deadline': 'bg-orange-500',
+        'holiday': 'bg-blue-500',
+        'registration': 'bg-green-500',
+        'ceremony': 'bg-purple-500'
+      }
+      return colors[type] || 'bg-gray-500'
+    }
+
+    const getEventVariant = (type) => {
+      const variants = {
+        'exam': 'error',
+        'deadline': 'warning',
+        'holiday': 'info',
+        'registration': 'success',
+        'ceremony': 'primary'
+      }
+      return variants[type] || 'default'
+    }
+
+    const getDeadlineColor = (urgency) => {
+      const colors = {
+        'urgent': 'bg-red-500',
+        'soon': 'bg-orange-500',
+        'normal': 'bg-yellow-500'
+      }
+      return colors[urgency] || 'bg-gray-500'
+    }
+
+    const formatEventDate = (date) => {
+      return new Date(date).toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      })
+    }
+
+    const exportCalendar = () => {
+      toast.success('Calendar exported successfully')
+    }
+
+    const setReminder = () => {
+      toast.success('Reminder set for this event')
+    }
+
+    onMounted(() => {
+      console.log('Loading academic calendar...')
+    })
+
+    return {
+      selectedSemester,
+      currentDate,
+      selectedEvent,
+      showEventModal,
+      weekDays,
+      semesterOptions,
+      currentSemester,
+      academicYear,
+      events,
+      currentYear,
+      currentMonth,
+      currentMonthName,
+      daysRemaining,
+      upcomingEvents,
+      importantDeadlines,
+      urgentDeadlines,
+      calendarDays,
+      previousMonth,
+      nextMonth,
+      selectDate,
+      closeEventModal,
+      getEventColor,
+      getEventDotColor,
+      getEventVariant,
+      getDeadlineColor,
+      formatEventDate,
+      exportCalendar,
+      setReminder
+    }
+  }
+}
+</script>

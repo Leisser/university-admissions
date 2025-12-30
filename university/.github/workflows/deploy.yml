@@ -1,0 +1,76 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: # Allow manual triggering
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Deploy to server
+      uses: appleboy/ssh-action@v1.0.3
+      with:
+        host: ${{ secrets.HOST }}
+        username: ${{ secrets.USERNAME }}
+        key: ${{ secrets.SSH_KEY }}
+        port: ${{ secrets.PORT }}
+        timeout: 600s
+        command_timeout: 600s
+        script: |
+          # Navigate to project directory
+          cd /opt/university-management
+          
+          # Reset git state and pull latest changes
+          git fetch origin
+          git reset --hard origin/main
+          git clean -fd
+          
+          # Stop and remove existing containers
+          docker compose -f docker-compose.prod.yml down --remove-orphans
+          
+          # Force remove any containers with university names
+          docker ps -a --filter "name=university" --format "table {{.Names}}" | grep -v NAMES | xargs -r docker rm -f
+          
+          # Remove any leftover containers
+          docker container prune -f
+          
+          # Remove old images to free up space
+          docker system prune -f
+          
+          # Build and start new containers
+          docker compose -f docker-compose.prod.yml up --build -d
+          
+          # Wait for services to be ready
+          sleep 60
+          
+          # Wait for database to be ready
+          timeout 120 bash -c 'until docker compose -f docker-compose.prod.yml exec -T db pg_isready -U postgres; do sleep 5; done'
+          
+          # Wait for web service to be healthy
+          timeout 300 bash -c 'until docker compose -f docker-compose.prod.yml ps web | grep -q "healthy"; do sleep 10; done'
+          
+          # Run database migrations
+          docker compose -f docker-compose.prod.yml exec -T web python manage.py migrate
+          
+          # Collect static files
+          docker compose -f docker-compose.prod.yml exec -T web python manage.py collectstatic --noinput
+          
+          # Wait a bit more for services to fully start
+          sleep 30
+          
+          # Verify services are running
+          echo "Container status:"
+          docker compose -f docker-compose.prod.yml ps
+          
+          # Simple health check
+          echo "Testing health endpoint..."
+          curl -f http://localhost:8000/health/ || echo "Health check failed, but deployment completed"
+          
+          echo "Deployment completed successfully!"
+

@@ -1,0 +1,542 @@
+<template>
+
+    <div class="max-w-4xl mx-auto space-y-6">
+      <!-- Header -->
+      <div class="text-center">
+        <h1 class="text-3xl font-bold text-gray-900">Enrollment</h1>
+        <p class="text-gray-600 mt-2">Complete your enrollment process</p>
+      </div>
+
+      <!-- Enrollment Status -->
+      <Card v-if="enrollment">
+        <div class="p-6">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-lg font-semibold text-gray-900">{{ enrollment.program.name }}</h3>
+              <p class="text-gray-600">{{ enrollment.university.name }} • {{ enrollment.intake.name }}</p>
+            </div>
+            <div class="text-right">
+              <Badge :variant="getEnrollmentStatusVariant(enrollment.enrollment_status)" size="lg">
+                {{ getEnrollmentStatusText(enrollment.enrollment_status) }}
+              </Badge>
+              <p class="text-sm text-gray-500 mt-1">
+                Enrollment #{{ enrollment.uni_id }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="mt-6">
+            <div class="flex justify-between text-sm text-gray-600 mb-2">
+              <span>Enrollment Progress</span>
+              <span>{{ enrollment.completion_percentage || 0 }}% Complete</span>
+            </div>
+            <ProgressBar
+              :value="enrollment.completion_percentage || 0"
+              :max="100"
+              variant="primary"
+              size="lg"
+            />
+          </div>
+        </div>
+      </Card>
+
+      <!-- Enrollment Steps -->
+      <div class="space-y-6">
+        <!-- Step 1: Confirmation Fee -->
+        <Card>
+          <div class="card-header">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center">
+                <div :class="[
+                  'h-8 w-8 rounded-full flex items-center justify-center mr-4',
+                  enrollment?.confirmation_fee_paid ? 'bg-success-100 text-success-600' : 'bg-primary-100 text-primary-600'
+                ]">
+                  <span class="text-sm font-medium">1</span>
+                </div>
+                <div>
+                  <h3 class="text-lg font-semibold text-gray-900">Confirmation Fee</h3>
+                  <p class="text-gray-600">Pay the confirmation fee to secure your admission</p>
+                </div>
+              </div>
+              <Badge :variant="enrollment?.confirmation_fee_paid ? 'success' : 'warning'">
+                {{ enrollment?.confirmation_fee_paid ? 'Paid' : 'Pending' }}
+              </Badge>
+            </div>
+          </div>
+          <div class="card-body">
+            <div v-if="!enrollment?.confirmation_fee_paid" class="space-y-4">
+              <div class="bg-warning-50 border border-warning-200 rounded-lg p-4">
+                <div class="flex items-center">
+                  <ExclamationTriangleIcon class="h-5 w-5 text-warning-600 mr-2" />
+                  <div>
+                    <h4 class="text-sm font-medium text-warning-800">Confirmation Fee Required</h4>
+                    <p class="text-sm text-warning-700">
+                      You need to pay UGX {{ formatCurrency(enrollment?.confirmation_fee_amount || 50000) }} 
+                      to confirm your admission.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="flex justify-end">
+                <Button variant="primary" @click="$router.push('/payments')">
+                  Pay Confirmation Fee
+                </Button>
+              </div>
+            </div>
+            
+            <div v-else class="bg-success-50 border border-success-200 rounded-lg p-4">
+              <div class="flex items-center">
+                <CheckCircleIcon class="h-5 w-5 text-success-600 mr-2" />
+                <div>
+                  <h4 class="text-sm font-medium text-success-800">Confirmation Fee Paid</h4>
+                  <p class="text-sm text-success-700">
+                    Payment completed on {{ formatDate(enrollment.confirmation_fee_payment_date) }}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <!-- Step 2: Enrollment Documents -->
+        <Card>
+          <div class="card-header">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center">
+                <div :class="[
+                  'h-8 w-8 rounded-full flex items-center justify-center mr-4',
+                  enrollmentDocuments?.length > 0 ? 'bg-success-100 text-success-600' : 'bg-primary-100 text-primary-600'
+                ]">
+                  <span class="text-sm font-medium">2</span>
+                </div>
+                <div>
+                  <h3 class="text-lg font-semibold text-gray-900">Enrollment Documents</h3>
+                  <p class="text-gray-600">Upload required enrollment documents</p>
+                </div>
+              </div>
+              <Badge :variant="enrollmentDocuments?.length > 0 ? 'success' : 'warning'">
+                {{ enrollmentDocuments?.length || 0 }}/{{ requiredDocuments.length }} Uploaded
+              </Badge>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="space-y-4">
+              <div
+                v-for="requirement in requiredDocuments"
+                :key="requirement.id"
+                class="flex items-center justify-between p-4 border border-gray-200 rounded-lg"
+              >
+                <div class="flex items-center">
+                  <div :class="[
+                    'h-5 w-5 rounded-full flex items-center justify-center mr-3',
+                    requirement.uploaded ? 'bg-success-100 text-success-600' : 'bg-gray-100 text-gray-400'
+                  ]">
+                    <CheckIcon v-if="requirement.uploaded" class="h-3 w-3" />
+                  </div>
+                  <div>
+                    <h4 class="text-sm font-medium text-gray-900">{{ requirement.title }}</h4>
+                    <p class="text-sm text-gray-500">{{ requirement.description }}</p>
+                  </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                  <Badge :variant="requirement.uploaded ? 'success' : 'warning'">
+                    {{ requirement.uploaded ? 'Uploaded' : 'Required' }}
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    @click="uploadDocument(requirement)"
+                  >
+                    {{ requirement.uploaded ? 'Update' : 'Upload' }}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <!-- Step 3: Academic Records -->
+        <Card>
+          <div class="card-header">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center">
+                <div :class="[
+                  'h-8 w-8 rounded-full flex items-center justify-center mr-4',
+                  academicRecords?.length > 0 ? 'bg-success-100 text-success-600' : 'bg-primary-100 text-primary-600'
+                ]">
+                  <span class="text-sm font-medium">3</span>
+                </div>
+                <div>
+                  <h3 class="text-lg font-semibold text-gray-900">Academic Records</h3>
+                  <p class="text-gray-600">Submit your academic transcripts and certificates</p>
+                </div>
+              </div>
+              <Badge :variant="academicRecords?.length > 0 ? 'success' : 'warning'">
+                {{ academicRecords?.length || 0 }} Records
+              </Badge>
+            </div>
+          </div>
+          <div class="card-body">
+            <div v-if="academicRecords?.length === 0" class="text-center py-8">
+              <AcademicCapIcon class="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <p class="text-gray-500 mb-4">No academic records uploaded yet</p>
+              <Button variant="primary" @click="uploadAcademicRecord">
+                Upload Academic Records
+              </Button>
+            </div>
+            <div v-else class="space-y-4">
+              <div
+                v-for="record in academicRecords"
+                :key="record.id"
+                class="flex items-center justify-between p-4 border border-gray-200 rounded-lg"
+              >
+                <div class="flex items-center">
+                  <div class="p-2 bg-primary-100 rounded-lg">
+                    <AcademicCapIcon class="h-5 w-5 text-primary-600" />
+                  </div>
+                  <div class="ml-4">
+                    <h4 class="text-sm font-medium text-gray-900">{{ record.institution_name }}</h4>
+                    <p class="text-sm text-gray-500">{{ record.qualification }} • {{ record.year_of_completion }}</p>
+                  </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                  <Badge :variant="record.verified ? 'success' : 'warning'">
+                    {{ record.verified ? 'Verified' : 'Pending' }}
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    @click="viewAcademicRecord(record)"
+                  >
+                    <EyeIcon class="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <!-- Step 4: Medical Information -->
+        <Card>
+          <div class="card-header">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center">
+                <div :class="[
+                  'h-8 w-8 rounded-full flex items-center justify-center mr-4',
+                  medicalInfo?.completed ? 'bg-success-100 text-success-600' : 'bg-primary-100 text-primary-600'
+                ]">
+                  <span class="text-sm font-medium">4</span>
+                </div>
+                <div>
+                  <h3 class="text-lg font-semibold text-gray-900">Medical Information</h3>
+                  <p class="text-gray-600">Complete medical examination and health information</p>
+                </div>
+              </div>
+              <Badge :variant="medicalInfo?.completed ? 'success' : 'warning'">
+                {{ medicalInfo?.completed ? 'Completed' : 'Pending' }}
+              </Badge>
+            </div>
+          </div>
+          <div class="card-body">
+            <div v-if="!medicalInfo?.completed" class="space-y-4">
+              <div class="bg-info-50 border border-info-200 rounded-lg p-4">
+                <div class="flex items-center">
+                  <InformationCircleIcon class="h-5 w-5 text-info-600 mr-2" />
+                  <div>
+                    <h4 class="text-sm font-medium text-info-800">Medical Examination Required</h4>
+                    <p class="text-sm text-info-700">
+                      Please complete a medical examination and submit the required health documents.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="flex justify-end">
+                <Button variant="primary" @click="completeMedicalInfo">
+                  Complete Medical Information
+                </Button>
+              </div>
+            </div>
+            
+            <div v-else class="bg-success-50 border border-success-200 rounded-lg p-4">
+              <div class="flex items-center">
+                <CheckCircleIcon class="h-5 w-5 text-success-600 mr-2" />
+                <div>
+                  <h4 class="text-sm font-medium text-success-800">Medical Information Complete</h4>
+                  <p class="text-sm text-success-700">
+                    Medical examination completed on {{ formatDate(medicalInfo.completion_date) }}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <!-- Step 5: Final Enrollment -->
+        <Card>
+          <div class="card-header">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center">
+                <div :class="[
+                  'h-8 w-8 rounded-full flex items-center justify-center mr-4',
+                  enrollment?.enrollment_status === 'enrolled' ? 'bg-success-100 text-success-600' : 'bg-primary-100 text-primary-600'
+                ]">
+                  <span class="text-sm font-medium">5</span>
+                </div>
+                <div>
+                  <h3 class="text-lg font-semibold text-gray-900">Final Enrollment</h3>
+                  <p class="text-gray-600">Complete your enrollment and receive student credentials</p>
+                </div>
+              </div>
+              <Badge :variant="enrollment?.enrollment_status === 'enrolled' ? 'success' : 'warning'">
+                {{ enrollment?.enrollment_status === 'enrolled' ? 'Enrolled' : 'Pending' }}
+              </Badge>
+            </div>
+          </div>
+          <div class="card-body">
+            <div v-if="enrollment?.enrollment_status !== 'enrolled'" class="space-y-4">
+              <div class="bg-primary-50 border border-primary-200 rounded-lg p-4">
+                <div class="flex items-center">
+                  <InformationCircleIcon class="h-5 w-5 text-primary-600 mr-2" />
+                  <div>
+                    <h4 class="text-sm font-medium text-primary-800">Ready for Enrollment</h4>
+                    <p class="text-sm text-primary-700">
+                      Complete all previous steps to finalize your enrollment.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="flex justify-end">
+                <Button
+                  variant="primary"
+                  :disabled="!canCompleteEnrollment"
+                  @click="completeEnrollment"
+                >
+                  Complete Enrollment
+                </Button>
+              </div>
+            </div>
+            
+            <div v-else class="bg-success-50 border border-success-200 rounded-lg p-4">
+              <div class="flex items-center">
+                <CheckCircleIcon class="h-5 w-5 text-success-600 mr-2" />
+                <div>
+                  <h4 class="text-sm font-medium text-success-800">Enrollment Complete</h4>
+                  <p class="text-sm text-success-700">
+                    Congratulations! You are now enrolled. Your student credentials have been generated.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+
+</template>
+
+<script>
+import { ref, computed, onMounted } from 'vue'
+import { useToast } from 'vue-toastification'
+import {
+  ExclamationTriangleIcon,
+  CheckCircleIcon,
+  InformationCircleIcon,
+  AcademicCapIcon,
+  EyeIcon
+} from '@heroicons/vue/24/outline'
+
+import Card from '@/components/ui/Card.vue'
+import Button from '@/components/ui/Button.vue'
+import Badge from '@/components/ui/Badge.vue'
+import ProgressBar from '@/components/ui/ProgressBar.vue'
+import { enrollmentAPI } from '@/services/api'
+import api from '@/services/api'
+
+export default {
+  name: 'Enrollment',
+  components: {
+    ExclamationTriangleIcon,
+    CheckCircleIcon,
+    InformationCircleIcon,
+    AcademicCapIcon,
+    EyeIcon,
+    Card,
+    Button,
+    Badge,
+    ProgressBar
+  },
+  setup() {
+    const toast = useToast()
+
+    // State
+    const enrollment = ref(null)
+    const enrollmentDocuments = ref([])
+    const academicRecords = ref([])
+    const medicalInfo = ref(null)
+    const requiredDocuments = ref([])
+
+    // Computed
+    const canCompleteEnrollment = computed(() => {
+      return (
+        enrollment.value?.confirmation_fee_paid &&
+        enrollmentDocuments.value.length > 0 &&
+        academicRecords.value.length > 0 &&
+        medicalInfo.value?.completed
+      )
+    })
+
+    // Methods
+    const fetchEnrollmentData = async () => {
+      try {
+        loading.value = true
+        
+        // Fetch enrollment data from API
+        const enrollmentResponse = await api.get('/enrollment/current/')
+        enrollment.value = enrollmentResponse.data || {}
+        
+        // Fetch required documents
+        const requiredDocsResponse = await api.get('/enrollment/required-documents/')
+        requiredDocuments.value = requiredDocsResponse.data || []
+        
+        // Fetch enrollment documents
+        const enrollmentDocsResponse = await api.get('/enrollment/documents/')
+        enrollmentDocuments.value = enrollmentDocsResponse.data || []
+        
+        // Fetch academic records
+        const academicResponse = await api.get('/enrollment/academic-records/')
+        academicRecords.value = academicResponse.data || []
+        
+        // Fetch medical info
+        const medicalResponse = await api.get('/enrollment/medical-info/')
+        medicalInfo.value = medicalResponse.data || {}
+        
+      } catch (error) {
+        console.error('Failed to fetch enrollment data:', error)
+        toast.error('Failed to load enrollment data')
+      } finally {
+        loading.value = false
+      }
+    }
+
+    const uploadDocument = async (requirement) => {
+      try {
+        // Implement actual document upload
+        toast.info(`Uploading document: ${requirement.title}`)
+      } catch (error) {
+        console.error('Failed to upload document:', error)
+        toast.error('Failed to upload document')
+      }
+    }
+
+    const uploadAcademicRecord = async () => {
+      try {
+        // Implement actual academic record upload
+        toast.info('Uploading academic record')
+      } catch (error) {
+        console.error('Failed to upload academic record:', error)
+        toast.error('Failed to upload academic record')
+      }
+    }
+
+    const viewAcademicRecord = async (record) => {
+      try {
+        // Implement actual academic record viewing
+        toast.info(`Viewing academic record: ${record.institution_name}`)
+      } catch (error) {
+        console.error('Failed to view academic record:', error)
+        toast.error('Failed to view academic record')
+      }
+    }
+
+    const completeMedicalInfo = async () => {
+      try {
+        await api.post('/enrollment/complete-medical-info/')
+        medicalInfo.value.completed = true
+        medicalInfo.value.completion_date = new Date()
+        toast.success('Medical information completed successfully!')
+      } catch (error) {
+        console.error('Failed to complete medical info:', error)
+        toast.error('Failed to complete medical information')
+      }
+    }
+
+    const completeEnrollment = async () => {
+      try {
+        await enrollmentAPI.completeEnrollment(enrollment.value.id)
+        enrollment.value.enrollment_status = 'enrolled'
+        enrollment.value.completion_percentage = 100
+        toast.success('Enrollment completed successfully! Welcome to the university!')
+      } catch (error) {
+        console.error('Failed to complete enrollment:', error)
+        toast.error('Failed to complete enrollment')
+      }
+    }
+
+    const getEnrollmentStatusVariant = (status) => {
+      const variants = {
+        pending: 'warning',
+        enrolled: 'success',
+        active: 'success',
+        suspended: 'error',
+        graduated: 'info',
+        withdrawn: 'default'
+      }
+      return variants[status] || 'default'
+    }
+
+    const getEnrollmentStatusText = (status) => {
+      const texts = {
+        pending: 'Pending Enrollment',
+        enrolled: 'Enrolled',
+        active: 'Active',
+        suspended: 'Suspended',
+        graduated: 'Graduated',
+        withdrawn: 'Withdrawn'
+      }
+      return texts[status] || status
+    }
+
+    const formatCurrency = (amount) => {
+      return new Intl.NumberFormat('en-UG', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+      }).format(amount)
+    }
+
+    const formatDate = (date) => {
+      if (!date) return 'Not available'
+      return new Date(date).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      })
+    }
+
+    onMounted(() => {
+      fetchEnrollmentData()
+    })
+
+    return {
+      enrollment,
+      enrollmentDocuments,
+      academicRecords,
+      medicalInfo,
+      requiredDocuments,
+      canCompleteEnrollment,
+      uploadDocument,
+      uploadAcademicRecord,
+      viewAcademicRecord,
+      completeMedicalInfo,
+      completeEnrollment,
+      getEnrollmentStatusVariant,
+      getEnrollmentStatusText,
+      formatCurrency,
+      formatDate
+    }
+  }
+}
+</script>

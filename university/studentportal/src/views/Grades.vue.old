@@ -1,0 +1,469 @@
+<template>
+  <div class="space-y-6">
+      <!-- Header -->
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-2xl font-bold text-gray-900">Grades & Transcripts</h1>
+          <p class="text-gray-600">View your academic performance and grades</p>
+        </div>
+        <div class="flex items-center space-x-3">
+          <Select
+            v-model="selectedSemester"
+            :options="semesterOptions"
+            placeholder="Select Semester"
+            size="sm"
+          />
+          <Button variant="outline" size="sm" @click="exportTranscript">
+            <ArrowDownTrayIcon class="h-4 w-4 mr-2" />
+            Export Transcript
+          </Button>
+        </div>
+      </div>
+
+      <!-- Grade Stats -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <Card class="hover:shadow-lg transition-shadow duration-200">
+          <div class="p-6">
+            <div class="flex items-center">
+              <div class="p-3 bg-primary-100 rounded-lg">
+                <AcademicCapIcon class="h-6 w-6 text-primary-600" />
+              </div>
+              <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Current GPA</p>
+                <p class="text-2xl font-bold text-gray-900">{{ currentGPA }}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card class="hover:shadow-lg transition-shadow duration-200">
+          <div class="p-6">
+            <div class="flex items-center">
+              <div class="p-3 bg-success-100 rounded-lg">
+                <CheckCircleIcon class="h-6 w-6 text-success-600" />
+              </div>
+              <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Credits Earned</p>
+                <p class="text-2xl font-bold text-gray-900">{{ creditsEarned }}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card class="hover:shadow-lg transition-shadow duration-200">
+          <div class="p-6">
+            <div class="flex items-center">
+              <div class="p-3 bg-warning-100 rounded-lg">
+                <ExclamationTriangleIcon class="h-6 w-6 text-warning-600" />
+              </div>
+              <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Credits In Progress</p>
+                <p class="text-2xl font-bold text-gray-900">{{ creditsInProgress }}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card class="hover:shadow-lg transition-shadow duration-200">
+          <div class="p-6">
+            <div class="flex items-center">
+              <div class="p-3 bg-info-100 rounded-lg">
+                <ChartBarIcon class="h-6 w-6 text-info-600" />
+              </div>
+              <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Academic Standing</p>
+                <p class="text-2xl font-bold text-gray-900">{{ academicStanding }}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <!-- Current Semester Grades -->
+      <Card>
+        <div class="p-6">
+          <h2 class="text-lg font-semibold text-gray-900 mb-4">Current Semester Grades</h2>
+          <div v-if="currentSemesterGrades.length === 0" class="text-center py-8">
+            <AcademicCapIcon class="h-12 w-12 text-gray-400 mx-auto mb-4" />
+            <p class="text-gray-500">No grades available for current semester</p>
+          </div>
+          <div v-else class="space-y-4">
+            <div
+              v-for="course in currentSemesterGrades"
+              :key="course.id"
+              class="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-200"
+            >
+              <div class="flex items-center justify-between">
+                <div class="flex-1">
+                  <h3 class="text-lg font-medium text-gray-900">{{ course.name }}</h3>
+                  <p class="text-sm text-gray-500">{{ course.code }} - {{ course.credits }} credits</p>
+                  <p class="text-sm text-gray-500">Instructor: {{ course.instructor }}</p>
+                </div>
+                <div class="text-right">
+                  <div class="text-2xl font-bold text-gray-900">{{ course.grade }}</div>
+                  <div class="text-sm text-gray-500">{{ course.percentage }}%</div>
+                </div>
+              </div>
+              
+              <!-- Grade Breakdown -->
+              <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div
+                  v-for="assignment in course.assignments"
+                  :key="assignment.id"
+                  class="p-3 bg-gray-50 rounded-lg"
+                >
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium text-gray-700">{{ assignment.name }}</span>
+                    <span class="text-sm text-gray-500">{{ assignment.weight }}%</span>
+                  </div>
+                  <div class="mt-1 flex items-center justify-between">
+                    <span class="text-sm text-gray-600">{{ assignment.score }}/{{ assignment.total }}</span>
+                    <Badge :variant="getGradeBadgeVariant(assignment.grade)">
+                      {{ assignment.grade }}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <!-- Academic History -->
+      <Card>
+        <div class="p-6">
+          <h2 class="text-lg font-semibold text-gray-900 mb-4">Academic History</h2>
+          <DataTable
+            :data="academicHistory"
+            :columns="historyColumns"
+            :searchable="true"
+            :paginated="true"
+            :page-size="10"
+          >
+            <template #cell-grade="{ value }">
+              <Badge :variant="getGradeBadgeVariant(value)">
+                {{ value }}
+              </Badge>
+            </template>
+            <template #cell-gpa="{ value }">
+              <span class="font-medium">{{ value }}</span>
+            </template>
+          </DataTable>
+        </div>
+      </Card>
+
+      <!-- GPA Trend Chart -->
+      <Card>
+        <div class="p-6">
+          <h2 class="text-lg font-semibold text-gray-900 mb-4">GPA Trend</h2>
+          <div class="h-64 flex items-center justify-center bg-gray-50 rounded-lg">
+            <div class="text-center">
+              <ChartBarIcon class="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <p class="text-gray-500">GPA Trend Chart</p>
+              <p class="text-sm text-gray-400">Chart visualization would be implemented here</p>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <!-- Grade Distribution -->
+      <Card>
+        <div class="p-6">
+          <h2 class="text-lg font-semibold text-gray-900 mb-4">Grade Distribution</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div
+              v-for="grade in gradeDistribution"
+              :key="grade.letter"
+              class="p-4 border border-gray-200 rounded-lg text-center"
+            >
+              <div class="text-2xl font-bold text-gray-900">{{ grade.count }}</div>
+              <div class="text-sm text-gray-500">{{ grade.letter }}</div>
+              <div class="text-xs text-gray-400">{{ grade.percentage }}%</div>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <!-- Academic Progress -->
+      <Card>
+        <div class="p-6">
+          <h2 class="text-lg font-semibold text-gray-900 mb-4">Academic Progress</h2>
+          <div class="space-y-4">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-medium text-gray-700">Degree Progress</span>
+                <span class="text-sm text-gray-500">{{ degreeProgress }}%</span>
+              </div>
+              <ProgressBar
+                :value="degreeProgress"
+                :max="100"
+                variant="primary"
+                :show-text="false"
+              />
+            </div>
+            
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-medium text-gray-700">Major Requirements</span>
+                <span class="text-sm text-gray-500">{{ majorProgress }}%</span>
+              </div>
+              <ProgressBar
+                :value="majorProgress"
+                :max="100"
+                variant="success"
+                :show-text="false"
+              />
+            </div>
+            
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-medium text-gray-700">General Education</span>
+                <span class="text-sm text-gray-500">{{ genEdProgress }}%</span>
+              </div>
+              <ProgressBar
+                :value="genEdProgress"
+                :max="100"
+                variant="info"
+                :show-text="false"
+              />
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <!-- Academic Standing -->
+      <Card>
+        <div class="p-6">
+          <h2 class="text-lg font-semibold text-gray-900 mb-4">Academic Standing</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <h3 class="text-sm font-medium text-gray-700 mb-2">Current Standing</h3>
+              <div class="flex items-center space-x-3">
+                <Badge :variant="getStandingBadgeVariant(academicStanding)">
+                  {{ academicStanding }}
+                </Badge>
+                <span class="text-sm text-gray-500">GPA: {{ currentGPA }}</span>
+              </div>
+            </div>
+            
+            <div>
+              <h3 class="text-sm font-medium text-gray-700 mb-2">Requirements</h3>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-sm">
+                  <span class="text-gray-600">Minimum GPA</span>
+                  <span class="font-medium">2.0</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                  <span class="text-gray-600">Credits for Graduation</span>
+                  <span class="font-medium">120</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                  <span class="text-gray-600">Credits Earned</span>
+                  <span class="font-medium">{{ creditsEarned }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Card>
+    </div>
+</template>
+
+<script>
+import { ref, computed, onMounted } from 'vue'
+import { useToast } from 'vue-toastification'
+import {
+  AcademicCapIcon,
+  CheckCircleIcon,
+  ExclamationTriangleIcon,
+  ChartBarIcon,
+  ArrowDownTrayIcon
+} from '@heroicons/vue/24/outline'
+
+import Card from '@/components/ui/Card.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
+import Badge from '@/components/ui/Badge.vue'
+import DataTable from '@/components/ui/DataTable.vue'
+import ProgressBar from '@/components/ui/ProgressBar.vue'
+import api from '@/services/api'
+
+export default {
+  name: 'Grades',
+  components: {
+    AcademicCapIcon,
+    CheckCircleIcon,
+    ExclamationTriangleIcon,
+    ChartBarIcon,
+    ArrowDownTrayIcon,
+    Card,
+    Button,
+    Select,
+    Badge,
+    DataTable,
+    ProgressBar
+  },
+  setup() {
+    const toast = useToast()
+
+    // State
+    const selectedSemester = ref('fall-2024')
+
+    // Options
+    const semesterOptions = [
+      { value: 'fall-2024', label: 'Fall 2024' },
+      { value: 'spring-2025', label: 'Spring 2025' },
+      { value: 'summer-2025', label: 'Summer 2025' }
+    ]
+
+    // Data
+    const currentSemesterGrades = ref([])
+    const academicHistory = ref([])
+    const gradeDistribution = ref([])
+    const loading = ref(false)
+    const error = ref(null)
+
+    // Computed
+    const currentGPA = computed(() => {
+      const totalPoints = academicHistory.value.reduce((sum, course) => {
+        const gradePoints = {
+          'A': 4.0, 'A-': 3.7, 'B+': 3.3, 'B': 3.0, 'B-': 2.7,
+          'C+': 2.3, 'C': 2.0, 'C-': 1.7, 'D+': 1.3, 'D': 1.0, 'F': 0.0
+        }
+        return sum + (gradePoints[course.grade] * course.credits)
+      }, 0)
+      
+      const totalCredits = academicHistory.value.reduce((sum, course) => sum + course.credits, 0)
+      return totalCredits > 0 ? (totalPoints / totalCredits).toFixed(2) : '0.00'
+    })
+
+    const creditsEarned = computed(() => {
+      return academicHistory.value.reduce((sum, course) => sum + course.credits, 0)
+    })
+
+    const creditsInProgress = computed(() => {
+      return currentSemesterGrades.value.reduce((sum, course) => sum + course.credits, 0)
+    })
+
+    const academicStanding = computed(() => {
+      const gpa = parseFloat(currentGPA.value)
+      if (gpa >= 3.5) return 'Dean\'s List'
+      if (gpa >= 3.0) return 'Good Standing'
+      if (gpa >= 2.0) return 'Academic Warning'
+      return 'Academic Probation'
+    })
+
+    const degreeProgress = computed(() => {
+      const totalRequired = 120
+      return Math.min((creditsEarned.value / totalRequired) * 100, 100)
+    })
+
+    const majorProgress = computed(() => {
+      // This would be calculated from actual academic records
+      return 0
+    })
+
+    const genEdProgress = computed(() => {
+      // This would be calculated from actual academic records
+      return 0
+    })
+
+    const historyColumns = [
+      { key: 'semester', label: 'Semester', sortable: true },
+      { key: 'course', label: 'Course', sortable: true },
+      { key: 'code', label: 'Code', sortable: true },
+      { key: 'credits', label: 'Credits', sortable: true },
+      { key: 'grade', label: 'Grade', sortable: true },
+      { key: 'gpa', label: 'GPA Points', sortable: true }
+    ]
+
+    // Methods
+    const getGradeBadgeVariant = (grade) => {
+      const variants = {
+        'A': 'success',
+        'A-': 'success',
+        'B+': 'primary',
+        'B': 'primary',
+        'B-': 'primary',
+        'C+': 'warning',
+        'C': 'warning',
+        'C-': 'warning',
+        'D+': 'error',
+        'D': 'error',
+        'F': 'error'
+      }
+      return variants[grade] || 'secondary'
+    }
+
+    const getStandingBadgeVariant = (standing) => {
+      const variants = {
+        'Dean\'s List': 'success',
+        'Good Standing': 'primary',
+        'Academic Warning': 'warning',
+        'Academic Probation': 'error'
+      }
+      return variants[standing] || 'secondary'
+    }
+
+    const exportTranscript = () => {
+      toast.success('Transcript exported successfully')
+    }
+
+    // Methods
+    const fetchGrades = async () => {
+      try {
+        loading.value = true
+        error.value = null
+        
+        // Fetch current semester grades
+        const currentResponse = await api.get('/academic-records/current-semester-grades/')
+        currentSemesterGrades.value = currentResponse.data || []
+        
+        // Fetch academic history
+        const historyResponse = await api.get('/academic-records/history/')
+        academicHistory.value = historyResponse.data || []
+        
+        // Fetch grade distribution
+        const distributionResponse = await api.get('/academic-records/grade-distribution/')
+        gradeDistribution.value = distributionResponse.data || []
+        
+      } catch (err) {
+        console.error('Error fetching grades:', err)
+        error.value = 'Failed to load grades data'
+        // Initialize with empty arrays if API fails
+        currentSemesterGrades.value = []
+        academicHistory.value = []
+        gradeDistribution.value = []
+      } finally {
+        loading.value = false
+      }
+    }
+
+    onMounted(() => {
+      fetchGrades()
+    })
+
+    return {
+      selectedSemester,
+      semesterOptions,
+      currentSemesterGrades,
+      academicHistory,
+      gradeDistribution,
+      loading,
+      error,
+      currentGPA,
+      creditsEarned,
+      creditsInProgress,
+      academicStanding,
+      degreeProgress,
+      majorProgress,
+      genEdProgress,
+      historyColumns,
+      getGradeBadgeVariant,
+      getStandingBadgeVariant,
+      exportTranscript,
+      fetchGrades
+    }
+  }
+}
+</script>

@@ -1,0 +1,130 @@
+<template>
+  <div class="space-y-6">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-900">Welcome, {{ facultyName }}</h1>
+      <p class="text-gray-600">Here's an overview of your teaching assignments</p>
+    </div>
+
+    <!-- Current Term Info -->
+    <div v-if="currentTerm" class="card bg-gradient-to-r from-blue-500 to-indigo-600 text-white">
+      <h2 class="text-lg font-semibold mb-2">Current Term</h2>
+      <p class="text-2xl font-bold">{{ currentTerm.name }}</p>
+      <p class="text-sm opacity-90">{{ formatDate(currentTerm.startDate) }} - {{ formatDate(currentTerm.endDate) }}</p>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="card">
+        <h3 class="text-sm font-medium text-gray-500">Active Courses</h3>
+        <p class="text-3xl font-bold text-gray-900 mt-2">{{ activeCourses }}</p>
+      </div>
+      <div class="card">
+        <h3 class="text-sm font-medium text-gray-500">Total Students</h3>
+        <p class="text-3xl font-bold text-gray-900 mt-2">{{ totalStudents }}</p>
+      </div>
+      <div class="card">
+        <h3 class="text-sm font-medium text-gray-500">Pending Grades</h3>
+        <p class="text-3xl font-bold text-gray-900 mt-2">{{ pendingGrades }}</p>
+      </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card">
+      <h2 class="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <router-link
+          to="/dashboard/teaching-assignments"
+          class="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          <div class="flex-shrink-0 w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+            <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+          </div>
+          <div class="ml-4">
+            <h3 class="text-sm font-medium text-gray-900">View My Courses</h3>
+            <p class="text-sm text-gray-500">See all your teaching assignments</p>
+          </div>
+        </router-link>
+      </div>
+    </div>
+
+    <!-- Recent Courses -->
+    <div class="card">
+      <h2 class="text-lg font-semibold text-gray-900 mb-4">My Current Courses</h2>
+      <div v-if="loading" class="text-center py-8">
+        <p class="text-gray-500">Loading courses...</p>
+      </div>
+      <div v-else-if="sections.length === 0" class="text-center py-8">
+        <p class="text-gray-500">No courses assigned for the current term</p>
+      </div>
+      <div v-else class="space-y-4">
+        <div
+          v-for="section in sections"
+          :key="section.id"
+          class="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition-colors"
+        >
+          <div class="flex justify-between items-start">
+            <div>
+              <h3 class="font-semibold text-gray-900">
+                {{ section.course.code }} - {{ section.course.title }}
+              </h3>
+              <p class="text-sm text-gray-600">
+                Section {{ section.sectionNumber }} | CRN: {{ section.crn }}
+              </p>
+              <p class="text-sm text-gray-500 mt-1">
+                {{ section.enrollmentCount }}/{{ section.capacity }} students enrolled
+              </p>
+            </div>
+            <div class="flex space-x-2">
+              <router-link
+                :to="`/dashboard/course-roster/${section.id}`"
+                class="btn btn-secondary text-sm"
+              >
+                Roster
+              </router-link>
+              <router-link
+                :to="`/dashboard/grade-submission/${section.id}`"
+                class="btn btn-primary text-sm"
+              >
+                Grades
+              </router-link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useQuery } from '@vue/apollo-composable'
+import { useAuthStore } from '@/stores/auth'
+import { GET_MY_SECTIONS, GET_CURRENT_TERM } from '@/graphql/queries'
+
+const authStore = useAuthStore()
+
+const facultyName = computed(() => {
+  if (authStore.user) {
+    return `${authStore.user.first_name} ${authStore.user.last_name}`
+  }
+  return 'Faculty'
+})
+
+const { result: termResult } = useQuery(GET_CURRENT_TERM)
+const { result: sectionsResult, loading } = useQuery(GET_MY_SECTIONS)
+
+const currentTerm = computed(() => termResult.value?.currentAcademicTerm || null)
+const sections = computed(() => sectionsResult.value?.mySections || [])
+
+const activeCourses = computed(() => sections.value.length)
+const totalStudents = computed(() => sections.value.reduce((sum, s) => sum + (s.enrollmentCount || 0), 0))
+const pendingGrades = computed(() => 0) // TODO: Calculate from grade submissions
+
+const formatDate = (dateString) => {
+  if (!dateString) return 'N/A'
+  return new Date(dateString).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+}
+</script>
+

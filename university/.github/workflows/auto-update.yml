@@ -1,0 +1,73 @@
+name: Auto Update Production
+
+on:
+  schedule:
+    # Run every day at 2 AM UTC (adjust timezone as needed)
+    - cron: '0 2 * * *'
+  workflow_dispatch: # Allow manual triggering
+
+jobs:
+  auto-update:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Check for updates
+      uses: appleboy/ssh-action@v1.0.3
+      with:
+        host: ${{ secrets.HOST }}
+        username: ${{ secrets.USERNAME }}
+        key: ${{ secrets.SSH_KEY }}
+        port: ${{ secrets.PORT }}
+        script: |
+          cd /opt/university-management
+          
+          # Check if there are new commits
+          git fetch origin
+          LOCAL=$(git rev-parse HEAD)
+          REMOTE=$(git rev-parse origin/main)
+          
+          if [ "$LOCAL" != "$REMOTE" ]; then
+            echo "New updates available. Starting deployment..."
+            
+            # Pull latest changes
+            git pull origin main
+            
+            # Create backup
+            docker-compose -f docker-compose.prod.yml exec -T db pg_dump -U postgres university_management > backup_$(date +%Y%m%d_%H%M%S).sql
+            
+            # Deploy updates
+            docker-compose -f docker-compose.prod.yml down
+            docker-compose -f docker-compose.prod.yml up --build -d
+            
+            # Run migrations and collect static files
+            sleep 30
+            docker-compose -f docker-compose.prod.yml exec -T web python manage.py migrate
+            docker-compose -f docker-compose.prod.yml exec -T web python manage.py collectstatic --noinput
+            
+            echo "Auto-update completed successfully!"
+          else
+            echo "No updates available."
+          fi
+
+    - name: Cleanup old backups
+      uses: appleboy/ssh-action@v1.0.3
+      with:
+        host: ${{ secrets.HOST }}
+        username: ${{ secrets.USERNAME }}
+        key: ${{ secrets.SSH_KEY }}
+        port: ${{ secrets.PORT }}
+        script: |
+          cd /opt/university-management
+          
+          # Keep only the last 7 backup files
+          ls -t backup_*.sql | tail -n +8 | xargs -r rm
+          
+          # Clean up old Docker images
+          docker image prune -f
+          
+          # Send notification (optional - remove if no Slack webhook configured)
+          if [ -n "$SLACK_WEBHOOK_URL" ]; then
+            curl -X POST -H 'Content-type: application/json' \
+              --data "{\"text\":\"University Management System auto-update completed successfully\"}" \
+              "$SLACK_WEBHOOK_URL"
+          fi

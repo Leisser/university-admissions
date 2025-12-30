@@ -1,0 +1,543 @@
+<template>
+
+    <div class="space-y-6">
+      <!-- Header -->
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-2xl font-bold text-gray-900">Notifications</h1>
+          <p class="text-gray-600">Stay updated with important announcements and updates</p>
+        </div>
+        <div class="flex items-center space-x-3">
+          <Button
+            variant="outline"
+            :icon="CheckIcon"
+            @click="markAllAsRead"
+            :disabled="unreadCount === 0"
+          >
+            Mark All Read
+          </Button>
+          <Button
+            variant="primary"
+            :icon="CogIcon"
+            @click="showSettings = !showSettings"
+          >
+            Settings
+          </Button>
+        </div>
+      </div>
+
+      <!-- Notification Settings -->
+      <Card v-if="showSettings">
+        <div class="card-header">
+          <h3 class="text-lg font-semibold text-gray-900">Notification Preferences</h3>
+        </div>
+        <div class="card-body">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <h4 class="text-md font-medium text-gray-900 mb-3">Application Updates</h4>
+              <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-sm text-gray-600">Application Status Changes</span>
+                  <input
+                    type="checkbox"
+                    v-model="settings.applicationStatus"
+                    class="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                  />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm text-gray-600">Document Requirements</span>
+                  <input
+                    type="checkbox"
+                    v-model="settings.documentRequirements"
+                    class="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                  />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm text-gray-600">Payment Reminders</span>
+                  <input
+                    type="checkbox"
+                    v-model="settings.paymentReminders"
+                    class="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                  />
+                </div>
+              </div>
+            </div>
+            <div>
+              <h4 class="text-md font-medium text-gray-900 mb-3">Academic Updates</h4>
+              <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-sm text-gray-600">Grade Postings</span>
+                  <input
+                    type="checkbox"
+                    v-model="settings.gradePostings"
+                    class="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                  />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm text-gray-600">Course Announcements</span>
+                  <input
+                    type="checkbox"
+                    v-model="settings.courseAnnouncements"
+                    class="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                  />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm text-gray-600">Academic Deadlines</span>
+                  <input
+                    type="checkbox"
+                    v-model="settings.academicDeadlines"
+                    class="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-6 flex items-center justify-end space-x-3">
+            <Button variant="outline" @click="showSettings = false">
+              Cancel
+            </Button>
+            <Button variant="primary" @click="saveSettings">
+              Save Settings
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      <!-- Filter Tabs -->
+      <div class="flex items-center space-x-1 bg-gray-100 p-1 rounded-lg">
+        <button
+          v-for="filter in filters"
+          :key="filter.key"
+          :class="[
+            'px-4 py-2 text-sm font-medium rounded-md transition-colors duration-200',
+            activeFilter === filter.key
+              ? 'bg-white text-primary-600 shadow-sm'
+              : 'text-gray-600 hover:text-gray-900'
+          ]"
+          @click="activeFilter = filter.key"
+        >
+          {{ filter.label }}
+          <Badge
+            v-if="filter.count > 0"
+            :variant="filter.key === 'unread' ? 'error' : 'default'"
+            size="sm"
+            class="ml-2"
+          >
+            {{ filter.count }}
+          </Badge>
+        </button>
+      </div>
+
+      <!-- Notifications List -->
+      <div class="space-y-4">
+        <Card
+          v-for="notification in filteredNotifications"
+          :key="notification.id"
+          :class="[
+            'transition-all duration-200 hover:shadow-md',
+            !notification.read ? 'border-l-4 border-l-primary-500' : ''
+          ]"
+        >
+          <div class="card-body">
+            <div class="flex items-start space-x-4">
+              <div class="flex-shrink-0">
+                <div :class="[
+                  'h-10 w-10 rounded-full flex items-center justify-center',
+                  getNotificationIconBg(notification.type)
+                ]">
+                  <component
+                    :is="getNotificationIcon(notification.type)"
+                    :class="[
+                      'h-5 w-5',
+                      getNotificationIconColor(notification.type)
+                    ]"
+                  />
+                </div>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-start justify-between">
+                  <div class="flex-1">
+                    <div class="flex items-center space-x-2 mb-1">
+                      <h3 class="text-sm font-semibold text-gray-900">
+                        {{ notification.title }}
+                      </h3>
+                      <Badge :variant="getNotificationVariant(notification.type)" size="sm">
+                        {{ notification.type }}
+                      </Badge>
+                      <div v-if="!notification.read" class="h-2 w-2 bg-primary-500 rounded-full"></div>
+                    </div>
+                    <p class="text-sm text-gray-600 mb-2">{{ notification.message }}</p>
+                    <div class="flex items-center space-x-4 text-xs text-gray-500">
+                      <span>{{ formatDate(notification.created_at) }}</span>
+                      <span v-if="notification.category">{{ notification.category }}</span>
+                    </div>
+                  </div>
+                  <div class="flex items-center space-x-2">
+                    <button
+                      v-if="!notification.read"
+                      @click="markAsRead(notification)"
+                      class="text-primary-600 hover:text-primary-500 text-sm font-medium"
+                    >
+                      Mark as read
+                    </button>
+                    <button
+                      @click="deleteNotification(notification)"
+                      class="text-gray-400 hover:text-red-500"
+                    >
+                      <TrashIcon class="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                <div v-if="notification.actions" class="mt-3 flex items-center space-x-2">
+                  <Button
+                    v-for="action in notification.actions"
+                    :key="action.label"
+                    :variant="action.variant || 'outline'"
+                    size="sm"
+                    @click="handleAction(action, notification)"
+                  >
+                    {{ action.label }}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <!-- Empty State -->
+      <Card v-if="filteredNotifications.length === 0">
+        <div class="card-body text-center py-12">
+          <BellIcon class="h-12 w-12 text-gray-400 mx-auto mb-4" />
+          <h3 class="text-lg font-medium text-gray-900 mb-2">No notifications</h3>
+          <p class="text-gray-600">
+            {{ activeFilter === 'all' ? 'You have no notifications yet.' : `No ${activeFilter} notifications.` }}
+          </p>
+        </div>
+      </Card>
+
+      <!-- Load More -->
+      <div v-if="hasMore" class="text-center">
+        <Button variant="outline" @click="loadMore">
+          Load More Notifications
+        </Button>
+      </div>
+    </div>
+
+</template>
+
+<script>
+import { ref, computed, onMounted } from 'vue'
+import { useToast } from 'vue-toastification'
+import {
+  CheckIcon,
+  CogIcon,
+  BellIcon,
+  TrashIcon,
+  CheckCircleIcon,
+  ExclamationTriangleIcon,
+  InformationCircleIcon,
+  XCircleIcon,
+  DocumentTextIcon,
+  CreditCardIcon,
+  AcademicCapIcon,
+  CalendarIcon
+} from '@heroicons/vue/24/outline'
+
+import Card from '@/components/ui/Card.vue'
+import Button from '@/components/ui/Button.vue'
+import Badge from '@/components/ui/Badge.vue'
+
+export default {
+  name: 'Notifications',
+  components: {
+    CheckIcon,
+    CogIcon,
+    BellIcon,
+    TrashIcon,
+    CheckCircleIcon,
+    ExclamationTriangleIcon,
+    InformationCircleIcon,
+    XCircleIcon,
+    DocumentTextIcon,
+    CreditCardIcon,
+    AcademicCapIcon,
+    CalendarIcon,
+    Card,
+    Button,
+    Badge
+  },
+  setup() {
+    const toast = useToast()
+
+    // State
+    const activeFilter = ref('all')
+    const showSettings = ref(false)
+    const hasMore = ref(true)
+
+    const settings = ref({
+      applicationStatus: true,
+      documentRequirements: true,
+      paymentReminders: true,
+      gradePostings: true,
+      courseAnnouncements: true,
+      academicDeadlines: true
+    })
+
+    const notifications = ref([
+      {
+        id: 1,
+        title: 'Application Status Update',
+        message: 'Your application for Computer Science has been accepted! Please complete your enrollment within 7 days.',
+        type: 'success',
+        category: 'Application',
+        read: false,
+        created_at: new Date(Date.now() - 2 * 60 * 60 * 1000), // 2 hours ago
+        actions: [
+          { label: 'View Application', variant: 'primary', action: 'view_application' },
+          { label: 'Complete Enrollment', variant: 'success', action: 'enroll' }
+        ]
+      },
+      {
+        id: 2,
+        title: 'Document Required',
+        message: 'Please upload your official transcript to complete your application for Business Administration.',
+        type: 'warning',
+        category: 'Document',
+        read: false,
+        created_at: new Date(Date.now() - 24 * 60 * 60 * 1000), // 1 day ago
+        actions: [
+          { label: 'Upload Document', variant: 'primary', action: 'upload_document' }
+        ]
+      },
+      {
+        id: 3,
+        title: 'Payment Due',
+        message: 'Your application fee payment is due in 3 days. Please make payment to avoid application cancellation.',
+        type: 'error',
+        category: 'Payment',
+        read: true,
+        created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), // 3 days ago
+        actions: [
+          { label: 'Make Payment', variant: 'primary', action: 'make_payment' }
+        ]
+      },
+      {
+        id: 4,
+        title: 'Grade Posted',
+        message: 'Your grade for CS301 - Database Systems has been posted. You received an A-.',
+        type: 'info',
+        category: 'Academic',
+        read: true,
+        created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000), // 5 days ago
+        actions: [
+          { label: 'View Grade', variant: 'outline', action: 'view_grade' }
+        ]
+      },
+      {
+        id: 5,
+        title: 'Course Registration Open',
+        message: 'Course registration for Spring 2025 semester is now open. Register early to secure your preferred courses.',
+        type: 'info',
+        category: 'Academic',
+        read: true,
+        created_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), // 7 days ago
+        actions: [
+          { label: 'Register Courses', variant: 'primary', action: 'register_courses' }
+        ]
+      },
+      {
+        id: 6,
+        title: 'Scholarship Opportunity',
+        message: 'You are eligible for the Merit Scholarship. Apply before the deadline on December 15th.',
+        type: 'info',
+        category: 'Financial Aid',
+        read: false,
+        created_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000), // 10 days ago
+        actions: [
+          { label: 'Apply Now', variant: 'primary', action: 'apply_scholarship' }
+        ]
+      }
+    ])
+
+    const filters = ref([
+      { key: 'all', label: 'All', count: 0 },
+      { key: 'unread', label: 'Unread', count: 0 },
+      { key: 'application', label: 'Application', count: 0 },
+      { key: 'academic', label: 'Academic', count: 0 },
+      { key: 'payment', label: 'Payment', count: 0 }
+    ])
+
+    // Computed
+    const unreadCount = computed(() => {
+      return notifications.value.filter(n => !n.read).length
+    })
+
+    const filteredNotifications = computed(() => {
+      let filtered = notifications.value
+
+      if (activeFilter.value === 'unread') {
+        filtered = filtered.filter(n => !n.read)
+      } else if (activeFilter.value !== 'all') {
+        filtered = filtered.filter(n => n.category.toLowerCase() === activeFilter.value)
+      }
+
+      return filtered.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    })
+
+    // Methods
+    const getNotificationIcon = (type) => {
+      const icons = {
+        'success': CheckCircleIcon,
+        'warning': ExclamationTriangleIcon,
+        'error': XCircleIcon,
+        'info': InformationCircleIcon
+      }
+      return icons[type] || BellIcon
+    }
+
+    const getNotificationIconBg = (type) => {
+      const backgrounds = {
+        'success': 'bg-green-100',
+        'warning': 'bg-yellow-100',
+        'error': 'bg-red-100',
+        'info': 'bg-blue-100'
+      }
+      return backgrounds[type] || 'bg-gray-100'
+    }
+
+    const getNotificationIconColor = (type) => {
+      const colors = {
+        'success': 'text-green-600',
+        'warning': 'text-yellow-600',
+        'error': 'text-red-600',
+        'info': 'text-blue-600'
+      }
+      return colors[type] || 'text-gray-600'
+    }
+
+    const getNotificationVariant = (type) => {
+      const variants = {
+        'success': 'success',
+        'warning': 'warning',
+        'error': 'error',
+        'info': 'info'
+      }
+      return variants[type] || 'default'
+    }
+
+    const formatDate = (date) => {
+      const now = new Date()
+      const diff = now - new Date(date)
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24))
+      const hours = Math.floor(diff / (1000 * 60 * 60))
+      const minutes = Math.floor(diff / (1000 * 60))
+
+      if (days > 0) {
+        return `${days} day${days > 1 ? 's' : ''} ago`
+      } else if (hours > 0) {
+        return `${hours} hour${hours > 1 ? 's' : ''} ago`
+      } else if (minutes > 0) {
+        return `${minutes} minute${minutes > 1 ? 's' : ''} ago`
+      } else {
+        return 'Just now'
+      }
+    }
+
+    const markAsRead = (notification) => {
+      notification.read = true
+      toast.success('Notification marked as read')
+    }
+
+    const markAllAsRead = () => {
+      notifications.value.forEach(notification => {
+        notification.read = true
+      })
+      toast.success('All notifications marked as read')
+    }
+
+    const deleteNotification = (notification) => {
+      const index = notifications.value.findIndex(n => n.id === notification.id)
+      if (index > -1) {
+        notifications.value.splice(index, 1)
+        toast.success('Notification deleted')
+      }
+    }
+
+    const handleAction = (action, notification) => {
+      switch (action.action) {
+        case 'view_application':
+          toast.info('Opening application details...')
+          break
+        case 'enroll':
+          toast.info('Redirecting to enrollment...')
+          break
+        case 'upload_document':
+          toast.info('Opening document upload...')
+          break
+        case 'make_payment':
+          toast.info('Redirecting to payment...')
+          break
+        case 'view_grade':
+          toast.info('Opening grade details...')
+          break
+        case 'register_courses':
+          toast.info('Opening course registration...')
+          break
+        case 'apply_scholarship':
+          toast.info('Opening scholarship application...')
+          break
+        default:
+          toast.info(`Action: ${action.label}`)
+      }
+    }
+
+    const saveSettings = () => {
+      toast.success('Notification settings saved')
+      showSettings.value = false
+    }
+
+    const loadMore = () => {
+      toast.info('Loading more notifications...')
+      // In a real app, this would fetch more notifications from the API
+    }
+
+    onMounted(() => {
+      // Update filter counts
+      filters.value.forEach(filter => {
+        if (filter.key === 'all') {
+          filter.count = notifications.value.length
+        } else if (filter.key === 'unread') {
+          filter.count = unreadCount.value
+        } else {
+          filter.count = notifications.value.filter(n => 
+            n.category.toLowerCase() === filter.key
+          ).length
+        }
+      })
+    })
+
+    return {
+      activeFilter,
+      showSettings,
+      hasMore,
+      settings,
+      notifications,
+      filters,
+      unreadCount,
+      filteredNotifications,
+      getNotificationIcon,
+      getNotificationIconBg,
+      getNotificationIconColor,
+      getNotificationVariant,
+      formatDate,
+      markAsRead,
+      markAllAsRead,
+      deleteNotification,
+      handleAction,
+      saveSettings,
+      loadMore
+    }
+  }
+}
+</script>

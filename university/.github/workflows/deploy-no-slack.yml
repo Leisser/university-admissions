@@ -1,0 +1,57 @@
+name: Deploy to Production (No Slack)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: # Allow manual triggering
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Deploy to server
+      uses: appleboy/ssh-action@v1.0.3
+      with:
+        host: ${{ secrets.HOST }}
+        username: ${{ secrets.USERNAME }}
+        key: ${{ secrets.SSH_KEY }}
+        port: ${{ secrets.PORT }}
+        script: |
+          # Navigate to project directory
+          cd /opt/university-management
+          
+          # Reset git state and pull latest changes
+          git fetch origin
+          git reset --hard origin/main
+          git clean -fd
+          
+          # Stop existing containers
+          docker compose -f docker-compose.prod.yml down
+          
+          # Remove old images to free up space
+          docker system prune -f
+          
+          # Build and start new containers
+          docker compose -f docker-compose.prod.yml up --build -d
+          
+          # Wait for services to be ready
+          sleep 30
+          
+          # Run database migrations
+          docker compose -f docker-compose.prod.yml exec -T web python manage.py migrate
+          
+          # Collect static files
+          docker compose -f docker-compose.prod.yml exec -T web python manage.py collectstatic --noinput
+          
+          # Restart services to ensure everything is running
+          docker compose -f docker-compose.prod.yml restart
+          
+          # Health check
+          sleep 10
+          curl -f http://localhost:8000/health/ || exit 1
+          
+          echo "Deployment completed successfully!"
